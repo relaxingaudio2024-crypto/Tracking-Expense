@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="my">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Finance - Balance Fixed Master</title>
+    <script src="https://www.gstatic.com/firebasejs/9.15.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.15.0/firebase-firestore-compat.js"></script>
+    <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #FF7EB3; --secondary: #2DD4BF; --warning: #FDE047;
+            --danger: #FB7185; --advance: #A78BFA;
+            --bg-gradient: linear-gradient(135deg, #a18cd1 0%, #fbc2eb 100%);
+            --glass: rgba(255, 255, 255, 0.25); --glass-border: rgba(255, 255, 255, 0.4);
+            --text-main: #2D3748;
+        }
+        body { font-family: 'Inter', sans-serif; background: var(--bg-gradient); background-attachment: fixed; margin: 0; padding: 20px 10px; color: var(--text-main); min-height: 100vh; }
+        .container { max-width: 450px; margin: auto; }
+        .glass-card { background: var(--glass); backdrop-filter: blur(16px); border-radius: 28px; border: 1px solid var(--glass-border); padding: 20px; margin-bottom: 20px; box-shadow: 0 10px 32px rgba(0, 0, 0, 0.05); }
+        .dashboard { text-align: center; position: relative; }
+        .settings-icon { position: absolute; top: 0; right: 0; opacity: 0.6; cursor: pointer; }
+        h1 { font-size: 38px; margin: 8px 0; font-weight: 700; }
+        .summary-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 15px; }
+        .pill { background: rgba(255, 255, 255, 0.4); padding: 10px; border-radius: 14px; font-size: 12px; display: flex; justify-content: space-between; }
+        input, select { width: 100%; padding: 12px; border-radius: 14px; border: 1px solid rgba(255,255,255,0.5); background: rgba(255, 255, 255, 0.4); font-size: 14px; margin-bottom: 10px; box-sizing: border-box; outline: none; }
+        .btn { width: 100%; padding: 14px; border-radius: 16px; border: none; color: white; font-weight: 600; cursor: pointer; }
+        .progress-container { margin-top: 15px; }
+        .progress-label { display: flex; justify-content: space-between; font-size: 12px; font-weight: 600; margin-bottom: 4px; }
+        .progress-bg { height: 10px; background: rgba(0,0,0,0.05); border-radius: 10px; overflow: hidden; }
+        .progress-fill { height: 100%; border-radius: 10px; transition: 1s ease-in-out; }
+        .history-item { display: flex; justify-content: space-between; align-items: center; padding: 12px 15px; border-bottom: 1px solid rgba(0,0,0,0.05); border-radius: 18px; margin-bottom: 8px; background: rgba(255,255,255,0.1); }
+        .del-btn { color: var(--danger); opacity: 0.3; cursor: pointer; margin-left: 10px; }
+        .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.3); backdrop-filter: blur(8px); z-index: 100; align-items: center; justify-content: center; }
+        .modal-content { background: white; padding: 25px; border-radius: 24px; width: 85%; max-width: 350px; color: var(--text-main); }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div id="userTag" style="font-size: 10px; font-weight: 800; opacity: 0.5; margin-bottom: 10px; text-align: center; letter-spacing: 2px;"></div>
+
+    <div class="dashboard glass-card">
+        <span class="material-icons settings-icon" onclick="openSettings()">settings</span>
+        <div style="margin-bottom:15px; display:flex; align-items:center; justify-content:center; gap:8px;">
+            <span class="material-icons" style="color:var(--secondary)">calendar_month</span>
+            <select id="filterMonth" onchange="loadData()" style="width:auto; margin-bottom:0; padding:5px 15px; border:none; background:rgba(255,255,255,0.3); font-weight:bold;"></select>
+        </div>
+        <small style="font-weight:bold; opacity:0.6">Available Balance</small>
+        <h1 id="monthBalanceDisp">0 K</h1>
+        <div class="summary-grid">
+            <div class="pill"><span>In:</span> <b id="mIn" style="color: #059669;">0</b></div>
+            <div class="pill"><span>Out:</span> <b id="mOut" style="color: #E11D48;">0</b></div>
+        </div>
+    </div>
+
+    <div class="glass-card">
+        <div class="progress-container">
+            <div class="progress-label"><span>Need Balance (50%)</span><span id="needText">0 K ကျန်</span></div>
+            <div class="progress-bg"><div id="needFill" class="progress-fill" style="background: var(--primary);"></div></div>
+        </div>
+        <div class="progress-container">
+            <div class="progress-label"><span>Want Balance (30%)</span><span id="wantText">0 K ကျန်</span></div>
+            <div class="progress-bg"><div id="wantFill" class="progress-fill" style="background: var(--warning);"></div></div>
+        </div>
+        <div class="progress-container">
+            <div class="progress-label"><span>Saving Balance (20%)</span><span id="saveText">0 K ကျန်</span></div>
+            <div class="progress-bg"><div id="saveFill" class="progress-fill" style="background: var(--secondary);"></div></div>
+        </div>
+    </div>
+
+    <div class="glass-card">
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+            <input type="number" id="incomeAmt" placeholder="ဝင်ငွေ">
+            <select id="incomeType" onchange="toggleIncomeNote()">
+                <option value="Salary">လစာ</option>
+                <option value="Extra">အပိုဝင်ငွေ</option>
+            </select>
+        </div>
+        <input type="text" id="incomeNote" placeholder="မှတ်ချက်" style="display:none;">
+        <button class="btn" style="background:var(--secondary); color:#064E3B" onclick="saveTransaction('IN')">ဝင်ငွေထည့်မည်</button>
+    </div>
+
+    <div class="glass-card">
+        <select id="expCategory">
+            <option value="Need" data-sub="🍱 အစားအသောက်">🍱 အစားအသောက် (Need)</option>
+            <option value="Need" data-sub="🚌 သွားလာရေး">🚌 သွားလာရေး (Need)</option>
+            <option value="Need" data-sub="🏠 အိမ်/ဖုန်း/မီး">🏠 အိမ်/ဖုန်း/မီး (Need)</option>
+            <option value="Need" data-sub="💸 Advance Pay">💸 Advance Pay (Need)</option>
+            <option value="Want" data-sub="☕ အပျော်အပါး">☕ အပျော်အပါး (Want)</option>
+            <option value="Want" data-sub="✨ အခြား">✨ အခြား (Want)</option>
+            <option value="Saving" data-sub="🏥 ကျန်းမာရေး">🏥 ကျန်းမာရေး (Saving)</option>
+        </select>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+            <input type="number" id="expAmt" placeholder="ပမာဏ">
+            <input type="text" id="expNote" placeholder="မှတ်ချက်">
+        </div>
+        <button class="btn" style="background:#6366F1" onclick="saveTransaction('OUT')">အသုံးစရိတ်သိမ်းမည်</button>
+    </div>
+
+    <div class="glass-card" style="border: 2px dashed var(--advance);">
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+            <input type="number" id="advRefundAmt" placeholder="Refund ပမာဏ">
+            <input type="text" id="advRefundNote" placeholder="မှတ်ချက်">
+        </div>
+        <button class="btn" style="background:var(--advance)" onclick="saveTransaction('REFUND')">Advance Refund ပေါင်းထည့်မည်</button>
+    </div>
+
+    <h3 style="padding-left: 10px; font-size: 16px;">Cloud History</h3>
+    <div id="historyList"></div>
+</div>
+
+<div id="settingsModal" class="modal">
+    <div class="modal-content">
+        <h3>Account Settings</h3>
+        <input type="text" id="setUserName" placeholder="Username">
+        <input type="password" id="setPin" placeholder="PIN">
+        <button class="btn" style="background:#6366F1; color:white" onclick="saveSettings()">သိမ်းမည်</button>
+        <button class="btn" style="background:none; color:#666" onclick="closeModal('settingsModal')">ပိတ်မည်</button>
+    </div>
+</div>
+
+<div id="pinModal" class="modal">
+    <div class="modal-content" style="text-align:center">
+        <h3>PIN ရိုက်၍ ဖျက်ပါ</h3>
+        <input type="password" id="pinInput" maxlength="4" style="text-align:center; font-size:24px;">
+        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px; margin-top:20px">
+            <button class="btn" style="background:#eee; color:#333" onclick="closeModal('pinModal')">မဖျက်တော့ပါ</button>
+            <button class="btn" style="background:var(--danger)" onclick="confirmDelete()">ဖျက်မည်</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    const firebaseConfig = { apiKey: "AIzaSyAnpm1rcRiJKz1cHfzEEwyrHpeLDMu-pIw", authDomain: "new-pos-system-cd358.firebaseapp.com", projectId: "new-pos-system-cd358", storageBucket: "new-pos-system-cd358.firebasestorage.app", messagingSenderId: "850496462463", appId: "1:850496462463:web:dce467c5ae49792b3d694a" };
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.firestore();
+
+    let userName = localStorage.getItem('userName') || "HLA KYI AUNG";
+    let adminPin = localStorage.getItem('appPin') || "3690";
+    let pendingDelId = null;
+
+    function initMonths() {
+        const select = document.getElementById('filterMonth');
+        const now = new Date();
+        for (let i = 0; i < 6; i++) {
+            let d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+            let val = (d.getMonth() + 1) + "-" + d.getFullYear();
+            let opt = document.createElement('option');
+            opt.value = val; opt.innerText = val;
+            select.appendChild(opt);
+        }
+    }
+
+    function toggleIncomeNote() {
+        const type = document.getElementById('incomeType').value;
+        document.getElementById('incomeNote').style.display = (type === 'Extra') ? 'block' : 'none';
+    }
+
+    function openSettings() {
+        document.getElementById('setUserName').value = userName;
+        document.getElementById('settingsModal').style.display = "flex";
+    }
+
+    function saveSettings() {
+        localStorage.setItem('userName', document.getElementById('setUserName').value);
+        localStorage.setItem('appPin', document.getElementById('setPin').value);
+        location.reload();
+    }
+
+    async function saveTransaction(type) {
+        let amt, note, mainCat = "";
+        const now = new Date();
+        const monthKey = (now.getMonth() + 1) + "-" + now.getFullYear();
+
+        if (type === 'REFUND') {
+            amt = parseFloat(document.getElementById('advRefundAmt').value);
+            note = document.getElementById('advRefundNote').value || "Advance Refund"; 
+            type = 'IN'; mainCat = 'Refund';
+        } else if (type === 'IN') {
+            amt = parseFloat(document.getElementById('incomeAmt').value);
+            mainCat = document.getElementById('incomeType').value;
+            note = (mainCat === 'Extra') ? document.getElementById('incomeNote').value || "အပိုဝင်ငွေ" : "လစာ";
+        } else {
+            amt = parseFloat(document.getElementById('expAmt').value);
+            const sel = document.getElementById('expCategory');
+            mainCat = sel.value; note = document.getElementById('expNote').value || sel.options[sel.selectedIndex].getAttribute('data-sub');
+        }
+
+        if (!amt) return;
+        await db.collection("smartFinance").add({ 
+            user: userName, amount: amt, note, type, mainCategory: mainCat,
+            month: monthKey, date: now.toISOString().split('T')[0],
+            timestamp: firebase.firestore.FieldValue.serverTimestamp()
+        });
+        document.querySelectorAll('input').forEach(i => i.value = "");
+        toggleIncomeNote();
+    }
+
+    function loadData() {
+        const selMonth = document.getElementById('filterMonth').value;
+        document.getElementById('userTag').innerText = "PRO MASTER // " + userName.toUpperCase();
+
+        db.collection("smartFinance").where("user", "==", userName).orderBy("timestamp", "desc").onSnapshot(snap => {
+            let mIn = 0, mOut = 0, nSpent = 0, wSpent = 0, sSpent = 0;
+            let nTarget = 0, wTarget = 0, sTarget = 0;
+            let html = "";
+
+            snap.forEach(doc => {
+                const d = doc.data();
+                if (d.month === selMonth) {
+                    if (d.type === 'IN') {
+                        mIn += d.amount;
+                        if (d.mainCategory === 'Salary' || d.note === 'လစာ' || d.note === 'undefined' || d.amount === 470000) {
+                            nTarget += d.amount * 0.5;
+                            wTarget += d.amount * 0.3;
+                            sTarget += d.amount * 0.2;
+                            if(d.note === 'undefined') d.note = 'လစာ';
+                        } else {
+                            nTarget += d.amount * 0.5;
+                            wTarget += d.amount * 0.3;
+                        }
+                    } else {
+                        mOut += d.amount;
+                        if (d.mainCategory === 'Need') nSpent += d.amount;
+                        else if (d.mainCategory === 'Want') wSpent += d.amount;
+                        else if (d.mainCategory === 'Saving') sSpent += d.amount;
+                    }
+                }
+                html += `<div class="glass-card history-item"><div><b>${d.note === 'undefined' ? 'လစာ' : d.note}</b><br><small>${d.date}</small></div><div style="display:flex; align-items:center"><b style="color:${d.type==='IN'?'#059669':'#E11D48'}">${d.type==='IN'?'+':'-'}${d.amount.toLocaleString()}</b><span class="material-icons del-btn" style="font-size:18px" onclick="askDelete('${doc.id}')">delete</span></div></div>`;
+            });
+
+            document.getElementById('monthBalanceDisp').innerText = (mIn - mOut).toLocaleString() + " K";
+            document.getElementById('mIn').innerText = mIn.toLocaleString();
+            document.getElementById('mOut').innerText = mOut.toLocaleString();
+            
+            updateUI('need', nTarget, nSpent);
+            updateUI('want', wTarget, wSpent);
+            updateUI('save', sTarget, sSpent);
+            document.getElementById('historyList').innerHTML = html || "<p style='text-align:center; opacity:0.5'>မှတ်တမ်းမရှိပါ</p>";
+        });
+    }
+
+    function updateUI(id, target, spent) {
+        const rem = Math.max(0, target - spent);
+        document.getElementById(id+'Text').innerText = rem.toLocaleString() + " K ကျန်";
+        document.getElementById(id+'Fill').style.width = (target > 0 ? Math.min(100, (spent/target)*100) : 0) + "%";
+    }
+
+    function askDelete(id) { pendingDelId = id; document.getElementById('pinModal').style.display = "flex"; }
+    function confirmDelete() {
+        if (document.getElementById('pinInput').value === adminPin) {
+            db.collection("smartFinance").doc(pendingDelId).delete();
+            closeModal('pinModal'); document.getElementById('pinInput').value = "";
+        } else alert("PIN မှားယွင်းနေပါသည်");
+    }
+    function closeModal(id) { document.getElementById(id).style.display = "none"; }
+    initMonths(); loadData();
+</script>
+</body>
+</html>
